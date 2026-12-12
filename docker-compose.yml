@@ -1,0 +1,71 @@
+# Docker Compose: Ek command (`docker compose up -d`) se saare local infra tools start karne ke liye
+services:
+
+  # 1. MongoDB (Port 27017) - auth-service, product-service, notification-service ke liye
+  mongodb:
+    image: mongo:7                                         # Docker Hub se official MongoDB v7 image
+    container_name: shopstream-mongodb                     # Container ka readable naam
+    ports:
+      - "27017:27017"                                      # HostPort:ContainerPort (localhost:27017)
+    volumes:
+      - mongo_data:/data/db                                # Persistent storage: restart par bhi data safe rahega
+
+  # 2. PostgreSQL (Port 5432) - order-service & payment-service (ACID / Relational data) ke liye
+  postgres:
+    image: postgres:16-alpine                              # Lightweight PostgreSQL v16 image
+    container_name: shopstream-postgres                    # Container ka readable naam
+    ports:
+      - "5435:5432"                                        # HostPort:ContainerPort (5435 taaki local Mac Postgres 5432/5433 se clash na ho)
+    environment:
+      POSTGRES_USER: postgres                              # Default superuser
+      POSTGRES_PASSWORD: postgres                          # Local dev password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data             # Persistent storage: tables & rows safe rahengi
+      - ./init-postgres.sql:/docker-entrypoint-initdb.d/init.sql # First boot par order & payment DBs banayega
+
+  # 3. Redis (Port 6379) - auth token blacklist & product catalog caching ke liye
+  redis:
+    image: redis:7-alpine                                  # Lightweight Redis v7 image
+    container_name: shopstream-redis                       # Container ka readable naam
+    ports:
+      - "6379:6379"                                        # HostPort:ContainerPort (localhost:6379)
+    volumes:
+      - redis_data:/data                                   # Redis persistence backup
+
+  # 4. Apache Kafka (Port 9092, KRaft mode - bina Zookeeper ke) - async events ke liye
+  kafka:
+    image: apache/kafka:3.7.0                              # Official Apache Kafka v3.7.0 image
+    container_name: shopstream-kafka                       # Container ka readable naam
+    ports:
+      - "9092:9092"                                        # Node.js microservices localhost:9092 se connect hongi
+    environment:
+      KAFKA_NODE_ID: 1                                     # Single broker node ID
+      KAFKA_PROCESS_ROLES: broker,controller               # KRaft mode: broker + controller dono ek saath
+      KAFKA_LISTENERS: PLAINTEXT://:9092,INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1            # Local single-node ke liye replication 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0            # Dev mein fast consumer rebalance ke liye
+
+  # 5. Kafka UI (Port 8090 -> container 8080) - developer debugging dashboard
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest                   # Developer debugging dashboard image
+    container_name: shopstream-kafka-ui                    # Container ka readable naam
+    depends_on:
+      - kafka                                              # Pehle kafka start hoga, phir kafka-ui
+    ports:
+      - "8090:8080"                                        # Browser mein http://localhost:8090 par khulega
+    environment:
+      KAFKA_CLUSTERS_0_NAME: shopstream-local              # Dashboard par cluster ka display name
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092       # Docker network ke andar kafka container se connect
+
+# Named Docker Volumes: container restart/stop hone par bhi database data safe rahega
+volumes:
+  mongo_data:                                              # MongoDB data volume
+  postgres_data:                                           # PostgreSQL data volume
+  redis_data:                                              # Redis data volume
