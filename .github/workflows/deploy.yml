@@ -6,7 +6,28 @@ on:
       - main
 
 jobs:
+  ci-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Type-check Services, Gateway & Build Frontend
+        run: |
+          for dir in services/*; do
+            echo "Checking $dir..."
+            (cd "$dir" && npm install && npx tsc --noEmit)
+          done
+          (cd gateway && npm install && npx tsc --noEmit)
+          (cd frontend && npm install && npm run build)
+
   deploy-services:
+    needs: ci-check
     runs-on: ubuntu-latest
     steps:
       - name: Deploy Microservices to shopstream-services
