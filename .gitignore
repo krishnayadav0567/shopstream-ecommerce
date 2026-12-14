@@ -7,3 +7,7 @@ build/
 .env.local
 .env.test
 .env.production
+
+# SSH / AWS Private Keys
+*.pem
+*.ppk

@@ -11,10 +11,11 @@
 import Express from 'express';
 import cors from 'cors';
 import dotenv from "dotenv";
-import type { NextFunction, Request, Response } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
-import type { Filter, Options, RequestHandler } from 'http-proxy-middleware';
+import client from "@prometheus-io/client";
+
 dotenv.config();
+client.collectDefaultMetrics();
 const port = process.env.PORT || 4000;
 const app = Express();
 app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
@@ -33,6 +34,16 @@ app.use(createProxyMiddleware({ pathFilter: '/api/notifications', target: `${pro
 app.get('/health', (req, res) => {
     res.json({ message: `Gateway is running on ${port}` });
 });
+
+app.get('/metrics', async(_req, res)=>{
+    try {
+        res.set("Content-Type", client.register.contentType);
+        res.end(await client.register.metrics());
+    } catch (ex) {
+        console.error("Error collecting metrics:", ex);
+        res.status(500).end();
+    }
+})
 
 app.listen(port, () => {
     console.log('Gateway running on port', port);
