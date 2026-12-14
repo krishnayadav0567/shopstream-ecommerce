@@ -19,7 +19,14 @@ jobs:
             cd ~/shopstream-ecommerce
             git pull origin main
             for dir in services/*; do (cd "$dir" && npm install); done
-            pm2 restart all --update-env
+            pm2 restart all --update-env || (
+              pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/services/auth-service --name auth-service &&
+              pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/services/product-service --name product-service &&
+              pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/services/order-service --name order-service &&
+              pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/services/payment-service --name payment-service &&
+              pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/services/notification-service --name notification-service
+            )
+            pm2 save
   deploy-gateway:
     runs-on: ubuntu-latest
     needs: deploy-services
@@ -37,6 +44,7 @@ jobs:
             cd ../frontend && npm install
             grep -rl "http://localhost:4000" src/ | xargs -r sed -i 's|http://localhost:4000||g'
             npm run build
-            pm2 restart api-gateway --update-env
+            pm2 restart api-gateway --update-env || pm2 start "npm run dev" --cwd ~/shopstream-ecommerce/gateway --name api-gateway
+            pm2 save
 
 
